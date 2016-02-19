@@ -1,57 +1,60 @@
-Array binding is a feature provided by ODP.NET which allows you to execute DML queries and PL/SQL blocks multiple times in a single round trip to the database server. This can significantly enhance performance.
+Array binding is a feature provided by ODP.NET which allows execution of DML queries and PL/SQL blocks multiple times in a single round trip to the database server. This can significantly enhance performance.
 
-The idea is that at the time of executing the query, you provide values for each parameter in parallel arrays. The database will execute the query once for each value in the arrays. If errors are encountered, it will return an array of errors for each row for which an error was encountered.
+The idea is that at the time of executing the query, you provide values for each parameter needed by the query in parallel arrays. The database will execute the query once for each value in the arrays. If errors are encountered, it will return an array of errors for each row for which an error was encountered.
 
 _WellManagedDataAccess_ library makes executing array DML as simple as executing normal DML. Let us start by looking at a code example. The function `DeleteDepartments` shown below will delete all departments whose id is passed in the array `myArrayDeptNo`.
 
     static void DeleteDepartments(
 		string connectStr, IList<int> myArrayDeptNo)
     {
-        using (var db = new OracleDatastore(connectStr))
+		const string QUERY = @"
+			delete from departments
+			 where department_id = :deptno";
+
+        using (var conn = new WConnection(connectStr))
         {
-			// Step 1: Create Binder
-            var binder = SqlBinder.Create(myArrayDeptNo.Count)
+			// Step 1: Create command
+            var cmd = WCommand.Create(QUERY, myArrayDeptNo.Count)
 				.Parameter("deptno", myArrayDeptNo);
 
 			// Step 2: Execute query
-            var nRows = db.ExecuteNonQuery(@"
-				delete from departments
-				 where department_id = :deptno",
-				binder);
+            var nRows = cmd.ExecuteNonQuery(conn);
         }
     }
 
-*Step 1*. Create the binder using the overload of `Create` which accepts an integer as an argument. Specify the bind count as the argument. This overload returns a binder of type `SqlBinderDmlArray` even though you did not explicitly need to mention this name in this code. I find the `var` keyword to be extremely helpful.
+*Step 1*. Create the binder using the overload of `Create` which accepts the query and an integer as an argument. This integer is the array bind count. Here is the prototype of this function.
 
-	var binder = SqlBinder.Create(myArrayDeptNo.Count)
+	public static WArrayBindCommand Create(string query,
+		int arrayBindCount);
 
-Here we specify the entire length of the passed array as the bind count. This means that all values in the array will be looked. If we wanted to delete only the first few departments, we could have specified the bind
-count to be number of rows we actually wanted to delete.
+ This overload of `Create()` returns a command of type `WArrayBindCommand` even though you did not explicitly need to mention this name in this code. I find the `var` keyword to be extremely helpful.
 
-Then bind parameters to this binder. You can only bind arrays as parameter values. The size of the array must be at least equal to the bind count. The type of the parameter is deduced from the datatype of the array elements.
+	var cmd = WCommand.Create(QUERY, myArrayDeptNo.Count)
 
-	binder.Parameter("deptno", myArrayDeptNo)
+In this example we specify the entire length of the passed array as the bind count. This means that all values in the array will be used. If we wanted to delete only the first few departments, we could have specified the bind
+count to be the number of rows we actually wanted to delete.
 
-Because `myArrayDeptNo`is a list of `int` values, the type of the parameter is deduced to be integer and this function will internally map it to an appropriate datatype. For the curious, `int` parameters are mapped to Oracle `NUMBER` type. These are the overloads of `Parameter` function available.
+Then add parameters to this command. Because this is a `WArrayBindCommand`, you can only bind arrays as parameter values. The size of the array must be at least equal to the bind count. The type of the parameter is deduced from the datatype of the array elements.
 
-> `public SqlBinderDmlArray Parameter(string field, IEnumerable<string>values)`
-> `public SqlBinderDmlArray Parameter(string field, IEnumerable<int> values)`
-> `public SqlBinderDmlArray Parameter(string field, IEnumerable<DateTime?> values)`
-> `public SqlBinderDmlArray Parameter(string field, IEnumerable<int> values)`
-> `public SqlBinderDmlArray Parameter(string field, IEnumerable<int?> values)`
-> `public SqlBinderDmlArray Parameter(string field, IEnumerable<long> values)`
-> `public SqlBinderDmlArray Parameter(string field, IEnumerable<long?> values)`
+	cmd.Parameter("deptno", myArrayDeptNo)
 
-*Step 2*. Execute the query by passing in the query text and the binder.
+Because `myArrayDeptNo`is a list of `int` values, the type of the parameter is deduced to be integer and this function will internally map it to Oracle `NUMBER` type. These are the overloads of `Parameter` function available.
 
-This is self explanatory. The database provides the `ExecuteNonQuery` which takes query text and the binder as a parameter. It returns the number of rows affected.
+> `public WArrayBindCommand Parameter(string field, IEnumerable<string>values)`
+> `public WArrayBindCommand Parameter(string field, IEnumerable<int> values)`
+> `public WArrayBindCommand Parameter(string field, IEnumerable<DateTime?> values)`
+> `public WArrayBindCommand Parameter(string field, IEnumerable<int> values)`
+> `public WArrayBindCommand Parameter(string field, IEnumerable<int?> values)`
+> `public WArrayBindCommand Parameter(string field, IEnumerable<long> values)`
+> `public WArrayBindCommand Parameter(string field, IEnumerable<long?> values)`
 
-    var nRows = db.ExecuteNonQuery(@"
-		delete from departments
-		 where department_id = :deptno",
-		binder);
+*Step 2*. Execute the query by passing in the connection as the parameter.
 
-In this example the number of rows affected will be equal to the bind count which we specified.
+This is self explanatory. The command provides the `ExecuteNonQuery()` function which takes connection as a parameter. It returns the number of rows affected.
+
+	var nRows = cmd.ExecuteNonQuery(conn);
+
+In this example the number of rows affected should be equal to the bind count which we specified.
 
 # Array Binding with Transaction #
 
@@ -68,22 +71,23 @@ Here is an extended example which uses multiple array bind parameters. We first 
 			insert into departments (department_id, department_name)
     			values(:deptno, :deptname)";
 
-        var binder = SqlBinder.Create(myArrayDeptNo.Count())
+        var cmd = SqlBinder.Create(QUERY_DELETE, myArrayDeptNo.Count())
             .Parameter("deptno", myArrayDeptNo)
             .Parameter("deptname", myArrayDeptName);
 
-        using (var db = new OracleDatastore(connectStr))
+        using (var conn = new WConnection(connectStr))
         {
-            using (var trans = db.BeginTransaction())
+            using (var trans = conn.BeginTransaction())
             {
-                db.ExecuteNonQuery(QUERY_DELETE, binder);
-                db.ExecuteNonQuery(QUERY_INSERT, binder);
+                cmd.ExecuteNonQuery(conn);
+				cmd.CommandText = QUERY_INSERT;
+                cmd.ExecuteNonQuery(conn);
                 trans.Commit();
             }
         }
     }
 
-Notice above that we have used the same `binder` for both `QUERY_DELETE` and `QUERY_INSERT`. Even though `binder` contains parameter values for parameter `deptname` which is not needed by `QUERY_DELETE`, this is quite all right with `db.ExecuteNonQuery(QUERY_DELETE, binder)`. While executing a query, we only look at parameter values which are needed. Extra parameter values are ignored. However, as you would expect, error is raised for missing parameter values.
+Notice above that we have used the same command for both `QUERY_DELETE` and `QUERY_INSERT`. Even though `binder` contains parameter values for parameter `deptname` which is not needed by `QUERY_DELETE`, this is quite all right with `cmd.ExecuteNonQuery(conn)`. While executing a query, we only pas to Oracle the parameter values which are actually used by the query. Extra parameter values are ignored. However, as you would expect, error is raised for missing parameter values.
 
 ## RETURNING with Array Binding ##
 

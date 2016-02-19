@@ -1,10 +1,8 @@
-# Array Binding with WellManagedDataAccess #
-
 Array binding is a feature provided by ODP.NET which allows you to execute DML queries and PL/SQL blocks multiple times in a single round trip to the database server. This can significantly enhance performance.
 
 The idea is that at the time of executing the query, you provide values for each parameter in parallel arrays. The database will execute the query once for each value in the arrays. If errors are encountered, it will return an array of errors for each row for which an error was encountered.
 
-WellManagedDataAccess library makes executing array DML as simple as executing normal DML. Let us start by looking at a code example. The function `DeleteDepartments` shown below will delete all departments whose id is passed in the array `myArrayDeptNo`.
+_WellManagedDataAccess_ library makes executing array DML as simple as executing normal DML. Let us start by looking at a code example. The function `DeleteDepartments` shown below will delete all departments whose id is passed in the array `myArrayDeptNo`.
 
     static void DeleteDepartments(
 		string connectStr, IList<int> myArrayDeptNo)

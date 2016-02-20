@@ -5,7 +5,9 @@ There are three types of `OracleCommand`s available.
 
 1. `WCommand<T>` for SELECT queries. `T` represents the type which stores values retrieved by each row.
 
-![Class Diagram of WCommand<T> class](Images/WCommandTClassDiagram)
+[[Images/WCommandTClassDiagram.png|alt=Class Diagram]]
+
+
 
 
 
